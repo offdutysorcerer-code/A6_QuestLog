@@ -11,21 +11,58 @@ const toast = document.querySelector("#toast");
 const imageModal = document.querySelector("#image-modal");
 const modalImage = document.querySelector("#modal-image");
 const modalTitle = document.querySelector("#modal-title");
+const modalDescription = document.querySelector("#modal-description");
 const tagSuggestions = document.querySelector("#tag-suggestions");
 const timeModal = document.querySelector("#time-modal");
 const timeDateTimeInput = document.querySelector("#time-datetime");
 
 let saveTimer = null;
 let pendingImage = null;
+let activeImageTarget = null;
 let editingTimeEntryId = null;
 let closingFromPopState = false;
 let state = loadState();
-
+const view = {
+  dateFrom: "",
+  dateTo: "",
+  sortOrder: "asc"
+};
 render();
 
 document.querySelector("#export-json").addEventListener("click", exportJson);
 document.querySelector("#import-json").addEventListener("click", () => jsonFileInput.click());
 document.querySelector("#clear-data").addEventListener("click", clearData);
+document.querySelector("#filter-from")
+  .addEventListener("change", (e) => {
+    view.dateFrom = e.target.value;
+    render();
+  });
+
+document.querySelector("#filter-to")
+  .addEventListener("change", (e) => {
+    view.dateTo = e.target.value;
+    render();
+  });
+
+document.querySelector("#sort-order")
+  .addEventListener("change", (e) => {
+    view.sortOrder = e.target.value;
+    render();
+  });
+
+document.querySelector("#clear-filter")
+  .addEventListener("click", () => {
+
+    view.dateFrom = "";
+    view.dateTo = "";
+    view.sortOrder = "asc";
+
+    document.querySelector("#filter-from").value = "";
+    document.querySelector("#filter-to").value = "";
+    document.querySelector("#sort-order").value = "asc";
+
+    render();
+  });
 document.querySelector("#close-modal").addEventListener("click", () => imageModal.close());
 document.querySelector("#time-cancel").addEventListener("click", () => timeModal.close());
 document.querySelector("#time-confirm").addEventListener("click", confirmTime);
@@ -36,8 +73,13 @@ document.querySelector("#time-now").addEventListener("click", () => {
 jsonFileInput.addEventListener("change", importJson);
 imageFileInput.addEventListener("change", importImage);
 
+document.addEventListener("paste", handlePasteImage);
+// 取消選取改用 capture 階段的 pointerdown，避免 click/focus 事件順序造成取消失效。
+document.addEventListener("pointerdown", handlePointerDownForActiveTarget, true);
+document.addEventListener("keydown", handleEscapeForActiveTarget, true);
+
 imageModal.addEventListener("click", (event) => {
-  if (event.target !== modalImage && imageModal.open) imageModal.close();
+  if (event.target === imageModal && imageModal.open) imageModal.close();
 });
 timeModal.addEventListener("click", (event) => {
   if (event.target === timeModal) timeModal.close();
@@ -73,7 +115,7 @@ function createEntry(hour, minute) {
 }
 
 function createSupplement(title) {
-  return { id: `sup_${createId()}`, title, mode: null, image: null, tags: [], calendar: null };
+  return { id: `sup_${createId()}`, title, mode: null, image: null, imageDescription: "", text: "", tags: [], calendar: null };
 }
 
 function createId() {
@@ -116,6 +158,8 @@ function migrateLegacyState(value) {
         title: field.label || `補充 ${index + 1}`,
         mode: oldCell.mode || null,
         image: oldCell.image || null,
+        imageDescription: oldCell.imageDescription || oldCell.image?.description || "",
+        text: oldCell.text || "",
         tags: Array.isArray(oldCell.tags) ? oldCell.tags.map(normalizeTagRecord) : [],
         calendar: oldCell.calendar || null
       });
@@ -142,10 +186,23 @@ function validateState(value) {
 function normalizeSupplement(sup, index) {
   sup.id ||= `sup_${createId()}`;
   sup.title ||= index === 0 ? "補充" : `補充 ${index + 1}`;
-  if (!["image", "calendar", "tags"].includes(sup.mode)) sup.mode = null;
-  if (sup.mode === "image") { sup.tags = []; sup.calendar = null; }
-  if (sup.mode === "calendar") { sup.image = null; sup.tags = []; sup.calendar ||= { enabled: false }; }
-  if (sup.mode === "tags") { sup.image = null; sup.calendar = null; sup.tags = (sup.tags || []).map(normalizeTagRecord); }
+  if (!["image", "text", "calendar", "tags"].includes(sup.mode)) sup.mode = null;
+  if (sup.mode === "image") {
+    sup.text = "";
+    sup.tags = [];
+    sup.calendar = null;
+    sup.text ||= "";
+    sup.imageDescription ||= sup.image?.description || "";
+  }
+  if (sup.mode === "text") {
+    sup.image = null;
+    sup.imageDescription = "";
+    sup.tags = [];
+    sup.calendar = null;
+    sup.text ||= "";
+  }
+  if (sup.mode === "calendar") { sup.image = null; sup.imageDescription = ""; sup.text = ""; sup.tags = []; sup.calendar ||= { enabled: false }; }
+  if (sup.mode === "tags") { sup.image = null; sup.imageDescription = ""; sup.text = ""; sup.calendar = null; sup.tags = (sup.tags || []).map(normalizeTagRecord); }
 }
 
 function scheduleSave() {
@@ -160,12 +217,41 @@ function saveNow() {
   saveStatus.textContent = `已儲存 ${formatTime(new Date())}`;
 }
 
+function getVisibleEntries() {
+  let entries = [...state.entries];
+
+  if (view.dateFrom) {
+    const from = new Date(`${view.dateFrom}T00:00:00`);
+    entries = entries.filter(
+      entry => new Date(entry.dateTime) >= from
+    );
+  }
+
+  if (view.dateTo) {
+    const to = new Date(`${view.dateTo}T23:59:59`);
+    entries = entries.filter(
+      entry => new Date(entry.dateTime) <= to
+    );
+  }
+
+  entries.sort((a, b) => {
+    const diff =
+      new Date(a.dateTime) -
+      new Date(b.dateTime);
+
+    return view.sortOrder === "asc"
+      ? diff
+      : -diff;
+  });
+
+  return entries;
+}
 function render() {
   table.replaceChildren();
   renderTagSuggestions();
   const list = document.createElement("section");
   list.className = "entry-list";
-  state.entries.forEach((entry) => list.append(renderEntry(entry)));
+  getVisibleEntries().forEach((entry) =>list.append(renderEntry(entry)));
   table.append(list, renderAddEntryButton());
 }
 
@@ -187,15 +273,23 @@ function renderEntry(entry) {
   const timeButton = document.createElement("button");
   timeButton.className = "time-button";
   timeButton.type = "button";
-  timeButton.textContent = formatTime(new Date(entry.dateTime));
+  const timeDate = new Date(entry.dateTime);
+  timeButton.innerHTML = `<span class="time-date">${formatDate(timeDate)}</span><span class="time-clock">${formatTime(timeDate)}</span>`;
   timeButton.addEventListener("click", () => editTime(entry.id));
+  const copyEntryButton = document.createElement("button");
+  copyEntryButton.className = "copy-button";
+  copyEntryButton.type = "button";
+  copyEntryButton.title = "複製 Block";
+  copyEntryButton.textContent = "⧉";
+  copyEntryButton.addEventListener("click", () => duplicateEntry(entry.id));
+
   const remove = document.createElement("button");
   remove.className = "delete-button";
   remove.type = "button";
   remove.title = "刪除紀錄";
   remove.textContent = "×";
   remove.addEventListener("click", () => deleteEntry(entry.id));
-  header.append(timeButton, remove);
+  header.append(timeButton, copyEntryButton, remove);
 
   const body = document.createElement("div");
   body.className = "entry-card-body";
@@ -227,7 +321,16 @@ function renderEntry(entry) {
 function renderSupplement(entry, sup) {
   const block = document.createElement("article");
   block.className = "multi-block";
+  block.tabIndex = 0;
+  block.dataset.entryId = entry.id;
+  block.dataset.supId = sup.id;
+  if (isActiveImageTarget(entry.id, sup.id)) block.classList.add("is-active-target");
   if (sup.mode) block.dataset.mode = sup.mode;
+  block.addEventListener("click", () => setActiveImageTarget(entry.id, sup.id));
+  block.addEventListener("focusin", () => setActiveImageTarget(entry.id, sup.id));
+  block.addEventListener("dragover", handleImageDragOver);
+  block.addEventListener("dragleave", handleImageDragLeave);
+  block.addEventListener("drop", handleImageDrop);
 
   const head = document.createElement("div");
   head.className = "multi-block-header";
@@ -236,13 +339,23 @@ function renderSupplement(entry, sup) {
   title.value = sup.title;
   title.setAttribute("aria-label", "補充標題");
   title.addEventListener("input", () => { sup.title = title.value; scheduleSave(); });
+  const copy = document.createElement("button");
+  copy.className = "block-copy";
+  copy.type = "button";
+  copy.title = "複製補充區";
+  copy.textContent = "⧉";
+  copy.addEventListener("click", (event) => {
+    event.stopPropagation();
+    duplicateSupplement(entry.id, sup.id);
+  });
+
   const del = document.createElement("button");
   del.className = "block-delete";
   del.type = "button";
   del.title = "刪除補充";
   del.textContent = "×";
   del.addEventListener("click", () => deleteSupplement(entry.id, sup.id));
-  head.append(title, del);
+  head.append(title, copy, del);
 
   const inner = document.createElement("div");
   inner.className = "cell-inner";
@@ -256,10 +369,12 @@ function renderSupplementContent(inner, entry, sup) {
     const empty = document.createElement("div");
     empty.className = "empty-mode";
     empty.textContent = "選擇一種功能";
-    inner.append(empty, renderActions(entry, sup, ["image", "calendar", "tags"]));
+    inner.append(empty, renderActions(entry, sup, ["image", "text", "calendar", "tags"]));
     return;
   }
   if (sup.mode === "image") {
+    inner.classList.add("image-drop-area");
+    inner.addEventListener("click", () => setActiveImageTarget(entry.id, sup.id));
     if (sup.image?.dataUrl) {
       const imageButton = document.createElement("button");
       imageButton.className = "image-button";
@@ -269,15 +384,41 @@ function renderSupplementContent(inner, entry, sup) {
       img.src = sup.image.dataUrl;
       img.alt = sup.image.name || "QuestLog image";
       imageButton.append(img);
-      imageButton.addEventListener("click", () => openImage(sup.image));
+      imageButton.addEventListener("click", () => openImage(sup.image, sup.imageDescription));
+
+      const imageDescription = document.createElement("textarea");
+      imageDescription.className = "image-description-input";
+      imageDescription.value = sup.imageDescription || "";
+      imageDescription.placeholder = "輸入圖片說明";
+      imageDescription.setAttribute("aria-label", "圖片說明");
+      imageDescription.addEventListener("input", () => {
+        sup.imageDescription = imageDescription.value;
+        if (sup.image) sup.image.description = imageDescription.value;
+        scheduleSave();
+      });
+
       const clear = renderClearButton(entry, sup, "刪除圖片");
-      inner.append(imageButton, clear);
+      inner.append(imageButton, imageDescription, clear);
     } else {
       const empty = document.createElement("div");
       empty.className = "empty-mode";
-      empty.textContent = "尚未選擇圖片";
+      empty.textContent = "拖曳圖片到這裡，或按 Ctrl+V 貼上圖片";
+      empty.classList.add("image-drop-hint");
       inner.append(empty, renderActions(entry, sup, ["image", "clear"]));
     }
+    return;
+  }
+  if (sup.mode === "text") {
+    const textArea = document.createElement("textarea");
+    textArea.className = "text-description-input";
+    textArea.value = sup.text || "";
+    textArea.placeholder = "輸入文字描述";
+    textArea.setAttribute("aria-label", "文字描述");
+    textArea.addEventListener("input", () => {
+      sup.text = textArea.value;
+      scheduleSave();
+    });
+    inner.append(textArea, renderActions(entry, sup, ["clear"]));
     return;
   }
   if (sup.mode === "calendar") {
@@ -303,6 +444,7 @@ function renderActions(entry, sup, actions) {
     button.className = action === "clear" ? "cell-action mode-danger" : "cell-action";
     button.type = "button";
     if (action === "image") { button.textContent = "圖"; button.title = "插入圖片"; button.addEventListener("click", () => startImageMode(entry.id, sup.id)); }
+    if (action === "text") { button.textContent = "文"; button.title = "文字描述"; button.addEventListener("click", () => startTextMode(entry.id, sup.id)); }
     if (action === "calendar") { button.textContent = "曆"; button.title = "連結 Google 日曆"; button.addEventListener("click", () => startCalendarMode(entry.id, sup.id)); }
     if (action === "tags") { button.textContent = "標"; button.title = "建立標籤"; button.addEventListener("click", () => startTagsMode(entry.id, sup.id)); }
     if (action === "tag") { button.textContent = "+"; button.title = "新增標籤"; button.addEventListener("click", () => addTag(entry.id, sup.id)); }
@@ -378,6 +520,50 @@ function addEntry() {
   setTimeout(() => table.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" }), 0);
 }
 
+function duplicateEntry(entryId) {
+  const index = state.entries.findIndex((entry) => entry.id === entryId);
+  if (index < 0) return;
+
+  const source = state.entries[index];
+  const copy = cloneEntry(source);
+  state.entries.splice(index + 1, 0, copy);
+  scheduleSave();
+  render();
+  showToast("已複製 Block。");
+}
+
+function cloneEntry(source) {
+  const entry = structuredCloneSafe(source);
+  entry.id = `entry_${createId()}`;
+  entry.createdAt = new Date().toISOString();
+  entry.dateTime = source.dateTime || new Date().toISOString();
+  entry.description = source.description || "";
+  entry.supplements = (source.supplements || []).map((sup, index) => cloneSupplement(sup, index));
+  if (!entry.supplements.length) entry.supplements = [createSupplement("補充")];
+  return entry;
+}
+
+function cloneSupplement(source, index = 0) {
+  const sup = structuredCloneSafe(source);
+  sup.id = `sup_${createId()}`;
+  sup.title = source.title;
+  sup.mode = source.mode || null;
+  sup.image = source.image ? { ...source.image } : null;
+  sup.imageDescription = source.imageDescription || source.image?.description || "";
+  sup.text = source.text || "";
+  sup.tags = Array.isArray(source.tags) ? source.tags.map((tag) => ({ ...normalizeTagRecord(tag) })) : [];
+  sup.calendar = source.calendar ? { ...source.calendar } : null;
+  normalizeSupplement(sup, index);
+  return sup;
+}
+
+function structuredCloneSafe(value) {
+  if (typeof structuredClone === "function") {
+    return structuredClone(value);
+  }
+  return JSON.parse(JSON.stringify(value));
+}
+
 function deleteEntry(entryId) {
   if (state.entries.length <= 1) { showToast("至少需要保留一筆紀錄。"); return; }
   if (!confirm("刪除這筆紀錄？")) return;
@@ -394,11 +580,29 @@ function addSupplement(entryId) {
   render();
 }
 
+function duplicateSupplement(entryId, supId) {
+  const entry = getEntry(entryId);
+  if (!entry) return;
+
+  const index = entry.supplements.findIndex((sup) => sup.id === supId);
+  if (index < 0) return;
+
+  const copy = cloneSupplement(entry.supplements[index], index + 1);
+  entry.supplements.splice(index + 1, 0, copy);
+  setActiveImageTarget(entryId, copy.id);
+  scheduleSave();
+  render();
+  showToast("已複製補充區。");
+}
+
 function deleteSupplement(entryId, supId) {
   const entry = getEntry(entryId);
   if (entry.supplements.length <= 1) { showToast("每筆紀錄至少需要保留一個補充區。"); return; }
   if (!confirm("刪除這個補充區？")) return;
   entry.supplements = entry.supplements.filter((sup) => sup.id !== supId);
+  if (isActiveImageTarget(entryId, supId)) {
+    clearActiveImageTarget();
+  }
   scheduleSave();
   render();
 }
@@ -424,7 +628,8 @@ function confirmTime() {
 
 function startImageMode(entryId, supId) {
   const sup = getSupplement(entryId, supId);
-  sup.mode = "image"; sup.image = null; sup.tags = []; sup.calendar = null;
+  sup.mode = "image"; sup.image = null; sup.imageDescription = sup.imageDescription || ""; sup.text = ""; sup.tags = []; sup.calendar = null;
+  setActiveImageTarget(entryId, supId);
   pendingImage = { entryId, supId };
   imageFileInput.value = "";
   imageFileInput.click();
@@ -433,14 +638,128 @@ function startImageMode(entryId, supId) {
 function importImage() {
   const file = imageFileInput.files?.[0];
   if (!file || !pendingImage) return;
+  applyImageFile(file, pendingImage.entryId, pendingImage.supId, () => {
+    pendingImage = null;
+  });
+}
+
+function setActiveImageTarget(entryId, supId) {
+  activeImageTarget = { entryId, supId };
+  document.querySelectorAll(".multi-block.is-active-target").forEach((block) => {
+    block.classList.remove("is-active-target");
+  });
+  document.querySelector(`.multi-block[data-entry-id="${entryId}"][data-sup-id="${supId}"]`)?.classList.add("is-active-target");
+}
+
+function clearActiveImageTarget() {
+  activeImageTarget = null;
+  document.querySelectorAll(".multi-block.is-active-target, .multi-block.is-dragging-image").forEach((block) => {
+    block.classList.remove("is-active-target", "is-dragging-image");
+  });
+}
+
+function handlePointerDownForActiveTarget(event) {
+  if (!activeImageTarget) return;
+
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+
+  // 點在任一補充區內：保留目前選取，後續由補充區自己的 click/focusin 切換目標。
+  if (target.closest(".multi-block")) return;
+
+  // modal、時間選擇器內的操作不影響目前選取。
+  if (target.closest("dialog")) return;
+
+  clearActiveImageTarget();
+}
+
+function handleEscapeForActiveTarget(event) {
+  if (event.key !== "Escape" || !activeImageTarget) return;
+  clearActiveImageTarget();
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+function isActiveImageTarget(entryId, supId) {
+  return activeImageTarget?.entryId === entryId && activeImageTarget?.supId === supId;
+}
+
+function isActiveBlock(block) {
+  return Boolean(block?.dataset?.entryId && block?.dataset?.supId && isActiveImageTarget(block.dataset.entryId, block.dataset.supId));
+}
+
+function getImageFileFromItems(items) {
+  const imageItem = Array.from(items || []).find((item) => item.type?.startsWith("image/"));
+  if (!imageItem) return null;
+  return typeof imageItem.getAsFile === "function" ? imageItem.getAsFile() : imageItem;
+}
+
+function handleImageDragOver(event) {
+  const file = getImageFileFromItems(event.dataTransfer?.items) || getImageFileFromItems(event.dataTransfer?.files);
+  if (!file) return;
+
+  const block = event.currentTarget;
+  if (!isActiveBlock(block)) return;
+
+  event.preventDefault();
+  block.classList.add("is-dragging-image");
+}
+
+function handleImageDragLeave(event) {
+  event.currentTarget.classList.remove("is-dragging-image");
+}
+
+function handleImageDrop(event) {
+  const block = event.currentTarget;
+  block.classList.remove("is-dragging-image");
+  const file = getImageFileFromItems(event.dataTransfer?.files);
+  if (!file) return;
+
+  if (!isActiveBlock(block)) {
+    showToast("請先點選這個補充區，再拖曳圖片進來。");
+    return;
+  }
+
+  event.preventDefault();
+  applyImageFile(file, block.dataset.entryId, block.dataset.supId);
+}
+
+function handlePasteImage(event) {
+  const file = getImageFileFromItems(event.clipboardData?.files) || getImageFileFromItems(event.clipboardData?.items);
+  if (!file) return;
+
+  if (!activeImageTarget) {
+    showToast("請先點選一個補充區，再貼上圖片。");
+    return;
+  }
+
+  const activeBlock = document.querySelector(`.multi-block[data-entry-id="${activeImageTarget.entryId}"][data-sup-id="${activeImageTarget.supId}"]`);
+  if (!activeBlock?.classList.contains("is-active-target")) {
+    showToast("請先點選一個補充區，再貼上圖片。");
+    return;
+  }
+
+  event.preventDefault();
+  applyImageFile(file, activeImageTarget.entryId, activeImageTarget.supId);
+}
+
+function applyImageFile(file, entryId, supId, afterLoad) {
+  if (!file?.type?.startsWith("image/")) {
+    showToast("請選擇圖片檔。");
+    return;
+  }
   const reader = new FileReader();
   reader.addEventListener("load", () => {
-    const sup = getSupplement(pendingImage.entryId, pendingImage.supId);
+    const sup = getSupplement(entryId, supId);
     if (!sup) return;
     sup.mode = "image";
-    sup.image = { name: file.name, mimeType: file.type, dataUrl: reader.result };
-    sup.tags = []; sup.calendar = null;
-    pendingImage = null;
+    sup.image = { name: file.name || "貼上的圖片", mimeType: file.type, dataUrl: reader.result, description: sup.imageDescription || "" };
+    sup.imageDescription = sup.imageDescription || "";
+    sup.text = "";
+    sup.tags = [];
+    sup.calendar = null;
+    setActiveImageTarget(entryId, supId);
+    if (typeof afterLoad === "function") afterLoad();
     scheduleSave();
     render();
   });
@@ -448,15 +767,27 @@ function importImage() {
   reader.readAsDataURL(file);
 }
 
+function startTextMode(entryId, supId) {
+  const sup = getSupplement(entryId, supId);
+  sup.mode = "text";
+  sup.image = null;
+  sup.imageDescription = "";
+  sup.tags = [];
+  sup.calendar = null;
+  sup.text = sup.text || "";
+  scheduleSave();
+  render();
+}
+
 function startCalendarMode(entryId, supId) {
   const sup = getSupplement(entryId, supId);
-  sup.mode = "calendar"; sup.image = null; sup.tags = []; sup.calendar = { enabled: false };
+  sup.mode = "calendar"; sup.image = null; sup.imageDescription = ""; sup.text = ""; sup.tags = []; sup.calendar = { enabled: false };
   scheduleSave(); render(); showToast("Google 日曆提醒將在第二階段開發。");
 }
 
 function startTagsMode(entryId, supId) {
   const sup = getSupplement(entryId, supId);
-  sup.mode = "tags"; sup.image = null; sup.calendar = null;
+  sup.mode = "tags"; sup.image = null; sup.imageDescription = ""; sup.text = ""; sup.calendar = null;
   sup.tags = sup.tags?.length ? sup.tags.map(normalizeTagRecord) : [ensureTagRecord("標籤1")];
   scheduleSave(); render();
 }
@@ -464,7 +795,7 @@ function startTagsMode(entryId, supId) {
 function clearSupplementMode(entryId, supId) {
   if (!confirm("清除這個補充區的功能內容？")) return;
   const sup = getSupplement(entryId, supId);
-  sup.mode = null; sup.image = null; sup.tags = []; sup.calendar = null;
+  sup.mode = null; sup.image = null; sup.imageDescription = ""; sup.text = ""; sup.tags = []; sup.calendar = null;
   scheduleSave(); render();
 }
 
@@ -497,10 +828,15 @@ function findTagRecord(name) {
   return existing ? { name: existing.name, color: existing.color } : null;
 }
 
-function openImage(image) {
+function openImage(image, description = "") {
   modalTitle.textContent = image.name || "圖片預覽";
   modalImage.src = image.dataUrl;
   modalImage.alt = image.name || "QuestLog image";
+
+  const text = description || image.description || "";
+  modalDescription.textContent = text || "（沒有圖片說明）";
+  modalDescription.hidden = false;
+
   showDialogWithHistory(imageModal);
 }
 
@@ -553,6 +889,10 @@ function clearData() {
   state = createDefaultState();
   localStorage.removeItem(LEGACY_KEY);
   saveNow(); render();
+}
+
+function formatDate(date) {
+  return new Intl.DateTimeFormat("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 }
 
 function formatTime(date) {

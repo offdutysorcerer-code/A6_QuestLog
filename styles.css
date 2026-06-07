@@ -90,7 +90,9 @@ button { cursor: pointer; }
 .tool-button,
 .edge-button,
 .delete-button,
+.copy-button,
 .block-delete,
+.block-copy,
 .tag-remove,
 .icon-button,
 .cell-action,
@@ -118,7 +120,9 @@ button { cursor: pointer; }
 .tool-button:hover,
 .edge-button:hover,
 .delete-button:hover,
+.copy-button:hover,
 .block-delete:hover,
+.block-copy:hover,
 .tag-remove:hover,
 .icon-button:hover,
 .cell-action:hover,
@@ -180,25 +184,38 @@ button { cursor: pointer; }
 .entry-card-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 8px;
   min-height: 76px;
   padding: 8px 12px;
   border-bottom: 1px solid #e2e8f0;
   background: linear-gradient(135deg, #dbeafe, #bfdbfe);
 }
 
-.time-button {
+ .time-button {
+  display: grid;
+  gap: 2px;
   width: auto;
-  min-width: 84px;
-  min-height: 36px;
+  min-width: 104px;
+  min-height: 46px;
+  padding: 6px 10px;
   border: 1px solid transparent;
   border-radius: 10px;
   background: var(--blue-soft);
   color: #1d4ed8;
-  font-size: 1rem;
   font-weight: 800;
   text-align: center;
+}
+
+.time-date {
+  color: #1e40af;
+  font-size: 0.72rem;
+  line-height: 1.1;
+}
+
+.time-clock {
+  font-size: 1.05rem;
+  line-height: 1.1;
 }
 
 .time-button:hover {
@@ -275,7 +292,7 @@ button { cursor: pointer; }
 
 .multi-block-header {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
@@ -299,6 +316,9 @@ button { cursor: pointer; }
 }
 .multi-block[data-mode="tags"] .multi-block-header {
   background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+}
+.multi-block[data-mode="text"] .multi-block-header {
+  background: linear-gradient(135deg, #f1f5f9, #e2e8f0);
 }
 .multi-block[data-mode="calendar"] .multi-block-header {
   background: linear-gradient(135deg, #fef3c7, #fde68a);
@@ -332,6 +352,61 @@ button { cursor: pointer; }
   padding: 0;
   border: 0;
   background: transparent;
+}
+
+.image-description-input {
+  width: 100%;
+  min-height: 58px;
+  resize: vertical;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  outline: none;
+  background: #fbfcff;
+  color: var(--ink);
+  padding: 8px;
+}
+
+.image-description-input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(96,165,250,.18);
+  background: #fff;
+}
+
+.text-description-input {
+  width: 100%;
+  min-height: 118px;
+  resize: vertical;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  outline: none;
+  background: #fbfcff;
+  color: var(--ink);
+  padding: 10px;
+  line-height: 1.55;
+}
+
+.text-description-input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(96,165,250,.18);
+  background: #fff;
+}
+
+.image-drop-area {
+  border-radius: 12px;
+}
+
+.image-drop-hint {
+  min-height: 72px;
+  padding: 10px;
+}
+
+.multi-block.is-dragging-image {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16), 0 8px 18px rgba(37, 99, 235, 0.16);
+}
+
+.multi-block.is-dragging-image .cell-inner {
+  background: #eff6ff;
 }
 
 .image-thumb {
@@ -404,7 +479,9 @@ button { cursor: pointer; }
 }
 
 .delete-button,
-.block-delete {
+.copy-button,
+.block-delete,
+.block-copy {
   width: 30px;
   min-width: 30px;
   min-height: 30px;
@@ -420,6 +497,23 @@ button { cursor: pointer; }
   min-width: 26px;
   min-height: 26px;
   border-radius: 8px;
+}
+
+.copy-button {
+  margin-left: auto;
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.45);
+  font-weight: 900;
+}
+
+.block-copy {
+  width: 26px;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 8px;
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.45);
+  font-weight: 900;
 }
 
 .mode-danger,
@@ -491,11 +585,27 @@ button { cursor: pointer; }
   line-height: 1;
 }
 
+.modal-body {
+  display: grid;
+  gap: 0;
+}
+
 .image-modal img {
   display: block;
   width: 100%;
-  max-height: calc(100vh - 84px);
+  max-height: calc(100vh - 170px);
   object-fit: contain;
+}
+
+.modal-description {
+  max-height: 110px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
+  background: #fff;
+  color: var(--ink);
+  white-space: pre-wrap;
+  line-height: 1.55;
 }
 
 .time-modal {
@@ -626,4 +736,23 @@ button { cursor: pointer; }
 
   .time-panel { padding: 20px 18px 16px; }
   .native-time-field input { font-size: 1rem; }
+}
+
+.multi-block.is-active-target {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18), 0 2px 8px rgba(0,0,0,.05);
+}
+
+.multi-block.is-active-target .multi-block-header::after {
+  content: "已選取｜Esc取消";
+  justify-self: end;
+  color: #2563eb;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.multi-block.is-dragging-image {
+  border-color: #2563eb;
+  background: #eff6ff;
 }
