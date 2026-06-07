@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A6 QuestLog</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">A6</span>
+        <div>
+          <h1>QuestLog</h1>
+          <p id="save-status">尚未儲存</p>
+        </div>
+      </div>
+      <nav class="toolbar" aria-label="主要操作">
+        <button id="export-json" class="tool-button" type="button">匯出 JSON</button>
+        <button id="import-json" class="tool-button" type="button">匯入 JSON</button>
+        <button id="clear-data" class="tool-button danger" type="button">清空</button>
+      </nav>
+      <input id="json-file" type="file" accept="application/json,.json" hidden>
+      <input id="image-file" type="file" accept="image/*" hidden>
+      <datalist id="tag-suggestions"></datalist>
+    </header>
+
+    <main class="board-wrap" aria-label="QuestLog 紀錄">
+      <section class="board-scroller">
+        <div id="quest-table" class="quest-board"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="image-modal" class="image-modal">
+    <div class="modal-head">
+      <span id="modal-title">圖片預覽</span>
+      <button id="close-modal" class="icon-button" type="button" aria-label="關閉">×</button>
+    </div>
+    <img id="modal-image" alt="">
+  </dialog>
+
+  <dialog id="time-modal" class="time-modal">
+    <div class="time-panel">
+      <p class="time-title">選取時間</p>
+      <label class="native-time-field">
+        <span>日期與時間</span>
+        <input id="time-datetime" type="datetime-local">
+      </label>
+      <div class="time-footer">
+        <button id="time-now" type="button">現在</button>
+        <span></span>
+        <button id="time-cancel" type="button">取消</button>
+        <button id="time-confirm" type="button">確定</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
