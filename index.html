@@ -1,81 +1,35 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-Hant">
-
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>A6 QuestLog</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css" />
 </head>
-
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark">A6</span>
-        <div>
-          <h1>QuestLog</h1>
-          <p id="save-status">尚未儲存</p>
-        </div>
-      </div>
-      <nav class="toolbar" aria-label="主要操作">
-        <button id="export-json" class="tool-button" type="button">匯出 JSON</button>
-        <button id="import-json" class="tool-button" type="button">匯入 JSON</button>
-        <button id="clear-data" class="tool-button danger" type="button">清空</button>
-        <input id="filter-from" type="date">
+  <header class="app-header">
+    <h1>A6 QuestLog</h1>
+    <button id="saveBtn">儲存</button>
+  </header>
 
-        <input id="filter-to" type="date">
+  <main class="sheet-page">
+    <div id="sheet" class="sheet"></div>
+  </main>
 
-        <select id="sort-order">
-          <option value="asc">時間↑</option>
-          <option value="desc">時間↓</option>
-        </select>
-
-        <button id="clear-filter" class="tool-button" type="button">
-          清除篩選
-        </button>
-      </nav>
-      <input id="json-file" type="file" accept="application/json,.json" hidden>
-      <input id="image-file" type="file" accept="image/*" hidden>
-      <datalist id="tag-suggestions"></datalist>
-    </header>
-
-    <main class="board-wrap" aria-label="QuestLog 紀錄">
-      <section class="board-scroller">
-        <div id="quest-table" class="quest-board"></div>
-      </section>
-    </main>
+  <div id="cellMenu" class="cell-menu hidden">
+    <button data-action="text">輸入文字</button>
+    <button data-action="image">插入圖片</button>
+    <button data-action="tags">設定標籤</button>
+    <button data-action="clear">清空格子</button>
   </div>
 
-  <dialog id="image-modal" class="image-modal">
-    <div class="modal-head">
-      <span id="modal-title">圖片預覽</span>
-      <button id="close-modal" class="icon-button" type="button" aria-label="關閉">×</button>
-    </div>
-    <div class="modal-body">
-      <img id="modal-image" alt="">
-      <div id="modal-description" class="modal-description" hidden></div>
-    </div>
-  </dialog>
+  <input id="imageInput" type="file" accept="image/*" hidden />
 
-  <dialog id="time-modal" class="time-modal">
-    <div class="time-panel">
-      <p class="time-title">選取時間</p>
-      <label class="native-time-field">
-        <span>日期與時間</span>
-        <input id="time-datetime" type="datetime-local">
-      </label>
-      <div class="time-footer">
-        <button id="time-now" type="button">現在</button>
-        <span></span>
-        <button id="time-cancel" type="button">取消</button>
-        <button id="time-confirm" type="button">確定</button>
-      </div>
-    </div>
-  </dialog>
+  <div id="imageModal" class="modal hidden">
+    <div class="modal-bg"></div>
+    <img id="modalImage" alt="圖片預覽" />
+  </div>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="app.js"></script>
 </body>
-
 </html>
